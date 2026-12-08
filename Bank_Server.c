@@ -35,8 +35,10 @@ int server_init();
 
 int main (void)
 {
+    //structs used to determine date and time
     struct timespec ts;
     struct tm *local_time;
+
     socklen_t len;
     char line[MAX];
     char *token1, *token2;
@@ -62,12 +64,11 @@ int main (void)
         printf("server accept error \n");
     }
     printf("server accepted a client\n");
-    //printf("Client: IP= %s port=%d \n", inet_ntoa(client_addr.sin_addr), ntohs(client_addr.sin_port));
-  
+      
     n = recvfrom(csock, line, MAX, 0, NULL, NULL);
-    if (n<0)
+    if (n==0)
     {
-      printf("server read error \n");
+      printf("server client died, server loops\n");
     }
 
     account_num = atoi(line); // get the account number from the client
@@ -85,16 +86,23 @@ int main (void)
     
     if(strcmp(token1, "withdraw") == 0)
     {
+        //get time of transaction
         clock_gettime(CLOCK_REALTIME, &ts);
         local_time = localtime(&ts.tv_sec);
+
         double amount = atof(token2);
         if (amount <= balance)
         {
+            //update the balance
             balance -= amount;
+
+            //log the transaction to the csv file
             fprintf(fp, "%02d/%02d/%04d %02d:%02d:%02d,%d,Withdrawal,%.2f,%.2f\n", local_time->tm_mon, 
                 local_time->tm_mday + 1, local_time->tm_year + 1900, local_time->tm_hour, local_time->tm_min, 
                 local_time->tm_sec, account_num, amount, balance);
             fflush(fp); // flush the buffer to ensure the log is written to the file
+
+            //update the new line to be sent to the client.
             sprintf(line, "Withdrew %.2f, new balance: %.2f\n", amount, balance);
         }
         else
@@ -104,21 +112,31 @@ int main (void)
     }
     else if(strcmp(token1, "deposit") == 0)
     {
+        //get time of transaction
         clock_gettime(CLOCK_REALTIME, &ts);
         local_time = localtime(&ts.tv_sec);
         double amount = atof(token2);
+        //update the balance
         balance += amount;
+
+        //log the transaction to the csv file
         fprintf(fp, "%02d/%02d/%04d %02d:%02d:%02d,%d,Deposit,%.2f,%.2f\n", local_time->tm_mon,
             local_time->tm_mday + 1, local_time->tm_year + 1900, local_time->tm_hour, local_time->tm_min,
             local_time->tm_sec, account_num, amount, balance);
         fflush(fp); // flush the buffer to ensure the log is written to the file
+
+        //update the new line to be sent to the client.
         sprintf(line, "Deposited %.2f, new balance: %.2f\n", amount, balance);
     }
     else if(strcmp(token1, "balance") == 0)
     {
+        //get time of transaction
         clock_gettime(CLOCK_REALTIME, &ts);
         local_time = localtime(&ts.tv_sec);
+        //update the new line to be sent to the client.
         sprintf(line, "Current balance: %.2f\n", balance);
+
+        //log the transaction to the csv file
         fprintf(fp, "%02d/%02d/%04d %02d:%02d:%02d,%d,Balance,0,%.2f\n", local_time->tm_mon, 
             local_time->tm_mday + 1, local_time->tm_year + 1900, local_time->tm_hour, 
             local_time->tm_min, local_time->tm_sec, account_num, balance);
@@ -127,6 +145,7 @@ int main (void)
     else if(strcmp(token1, "exit") == 0)
     {
         strcpy(line, "Thanks for banking with us!");
+        //sends the exit message to the client so the client program can exit
         n = sendto(csock, line, MAX, 0, (struct sockaddr *)&client_addr, sizeof(client_addr));
         balance = 1000; // reset balance to 1000 for next client
         break;
@@ -136,8 +155,9 @@ int main (void)
         strcpy(line, "Invalid command.");
     }
 
+    //sends the response to the client
     n = sendto(csock, line, MAX, 0, (struct sockaddr *)&client_addr, sizeof(client_addr));
-    printf("server wrote %s\n", line);
+    printf("Server: %s\n", line);
     }
     }
 
@@ -145,6 +165,7 @@ int main (void)
     return 0;
 }
 
+//function to initialize the server socket
 int server_init()
 {
     int r;

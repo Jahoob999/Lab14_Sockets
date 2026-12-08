@@ -69,6 +69,7 @@ int main (void)
     return 0;
 }
 
+//function to initialize the client socket
 int client_init()
 {
     int r;
